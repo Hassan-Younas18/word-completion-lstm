@@ -1,0 +1,24 @@
+Seed: "to be or not to"
+  top-5: be (9.7%), the (6.5%), my (2.4%), make (2.2%), this (1.8%)
+  completion (T=0.7): "to be or not to see me at this that ours when thou henry bolingbroke thou wert"
+  completion (T=1.2): "to be or not to dare beat like for desperate is following rich living clarence receives touches"
+
+Seed: "the king shall"
+  top-5: be (8.2%), not (5.5%), i (4.8%), have (3.0%), the (2.2%)
+  completion (T=0.7): "the king shall make you all the man that did plead to be it i"
+  completion (T=1.2): "the king shall it had so dread had stay'd both before put duty our ears"
+
+Seed: "my lord i have"
+  top-5: not (7.8%), been (3.3%), heard (2.9%), a (2.8%), done (2.7%)
+  completion (T=0.7): "my lord i have been you to the greater sound that she would have a man"
+  completion (T=1.2): "my lord i have flatter myself coriolanus keeper unto his birth what i had now yet"
+
+Seed: "what say you to"
+  top-5: the (6.9%), be (5.3%), my (3.1%), your (2.6%), this (2.2%)
+  completion (T=0.7): "what say you to pardon my lord of a sin of mother good if thou art"
+  completion (T=1.2): "what say you to the fair policy news your quarrel is rough clifford give it husband"
+
+Seed: "love is a"
+  top-5: man (2.5%), king (1.6%), word (0.9%), little (0.8%), thousand (0.8%)
+  completion (T=0.7): "love is a word and i warrant thee thou art twenty years with your own"
+  completion (T=1.2): "love is a noble crest nor not well together in earnest several oak he enemy"

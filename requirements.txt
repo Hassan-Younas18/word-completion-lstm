@@ -1,0 +1,4 @@
+tensorflow-cpu>=2.16
+streamlit>=1.30
+matplotlib>=3.8
+numpy

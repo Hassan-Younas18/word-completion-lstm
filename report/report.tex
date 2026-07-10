@@ -1,0 +1,290 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\begin{document}
+
+\title{Word Completion using a Word-Level LSTM Trained on Shakespeare's Plays}
+
+\author{\IEEEauthorblockN{Hassan Younas}
+\IEEEauthorblockA{\textit{Generative AI --- Assignment 1, Question 2} \\
+Instructor: Dr.\ Muhammad Nouman Noor}}
+
+\maketitle
+
+\begin{abstract}
+This report presents a word-level Long Short-Term Memory (LSTM) language
+model for real-time sentence completion. The model is trained on the text
+of Shakespeare's plays to predict the next word given a fixed-length window
+of preceding words. A Streamlit-based user interface exposes the model
+interactively: as the user types a partial sentence, the top-$k$ most
+probable next words are displayed and updated dynamically, and the model can
+optionally complete the sentence autonomously via temperature-controlled
+sampling. We further explore the effect of hyperparameters (model capacity,
+context length and learning rate) on validation performance and discuss the
+coherence and fluency of the generated text.
+\end{abstract}
+
+\begin{IEEEkeywords}
+LSTM, language modelling, next-word prediction, recurrent neural networks,
+Shakespeare, text generation
+\end{IEEEkeywords}
+
+\section{Introduction}
+Next-word prediction is a canonical language-modelling task: given a
+sequence of words $w_1, \dots, w_t$, the model estimates
+$P(w_{t+1} \mid w_1, \dots, w_t)$. Recurrent neural networks, and in
+particular LSTMs~\cite{hochreiter1997}, were the dominant architecture for
+this task before the transformer era and remain an excellent vehicle for
+understanding sequence modelling. In this assignment we (i) build and train
+a word-level LSTM on Shakespeare's plays, (ii) wrap the trained model in a
+user-friendly interface that suggests the next word in real time as the
+user types, and (iii) study how hyperparameter choices affect prediction
+quality and the coherence of completed sentences.
+
+\section{Methodology}
+
+\subsection{Dataset}
+We use the Shakespeare plays corpus (the same text underlying the Kaggle
+\emph{Shakespeare Plays} dataset~\cite{kaggleShakespeare}). The raw file is
+approximately 1.1\,MB of dialogue and contains 203{,}839 word tokens with
+12{,}373 unique word forms.
+
+\subsection{Preprocessing}
+The text is lowercased and tokenized with a regular expression that keeps
+alphabetic words and internal apostrophes (so Shakespearean contractions
+such as \emph{'tis} and \emph{o'er} survive as single tokens) while
+discarding punctuation and numerals. A vocabulary of the 7{,}998 most
+frequent words is built; two special ids are reserved, $0$ for padding and
+$1$ for the out-of-vocabulary token \texttt{<unk>}. The token stream is
+then encoded as integer ids and cut into training samples with a sliding
+window: each sample consists of $L$ consecutive words as input and the
+following word as the prediction target. With the baseline context length
+$L=8$ this yields 203{,}831 (input, target) pairs, of which
+the first 90\% are used for training and the final 10\% for validation.
+
+\subsection{Model Architecture}
+The model is a compact word-level LSTM classifier:
+\begin{itemize}
+  \item \textbf{Embedding} layer mapping each of the $V=8{,}000$ vocabulary
+        ids to a 128-dimensional dense vector;
+  \item \textbf{LSTM} layer with 192 hidden units reading the embedded
+        window and returning its final hidden state;
+  \item \textbf{Dropout} ($p=0.2$) for regularization;
+  \item \textbf{Dense softmax} layer producing a probability distribution
+        over the full vocabulary.
+\end{itemize}
+The network has 2.81 million trainable parameters in total.
+It is trained with the Adam optimizer (learning rate $10^{-3}$,
+batch size 256) under sparse categorical cross-entropy. Besides top-1
+accuracy we track top-5 accuracy, since the interface presents five
+suggestions and the practically relevant question is whether the correct
+word appears among them. Early stopping on validation loss (patience 3,
+best weights restored) guards against overfitting.
+
+\subsection{User Interface}
+The interface is implemented in Streamlit. The user types a partial
+sentence into a text box; on every keystroke-driven rerun the sentence is
+tokenized identically to the training data, left-padded to length $L$, and
+fed through the model. The top-$k$ predicted words are rendered as buttons
+with their probabilities, and clicking a button appends that word and
+immediately refreshes the suggestions, enabling a rapid compose-by-tapping
+workflow. A sidebar exposes the number of suggestions $k$ and a sampling
+temperature $\tau$; a ``complete my sentence'' action generates $n$ further
+words by iteratively sampling from the temperature-scaled distribution
+$p_i^{1/\tau} / \sum_j p_j^{1/\tau}$.
+
+\section{Results}
+
+\subsection{Training and Validation Performance}
+Fig.~\ref{fig:loss} and Fig.~\ref{fig:acc} show the loss and accuracy
+curves of the baseline model. Training ran for 9 epochs before early
+stopping triggered; the best validation loss of 6.27 was reached at epoch
+6, at which point validation top-1 accuracy was 9.1\% and validation top-5
+accuracy 23.0\% (training loss 5.54, training top-1 accuracy 10.5\%). The
+curves show the expected language-modelling pattern: training loss
+decreases monotonically while validation loss bottoms out and then slowly
+rises as the model begins to memorize the training text; early stopping
+restores the epoch-6 weights. For context, a uniform random guesser over
+the 8{,}000-word vocabulary would achieve 0.0125\% top-1 accuracy, and
+always predicting the most frequent word (\emph{the}) reaches about 3.1\%,
+so the model performs roughly $3\times$ better than the strongest naive
+baseline while placing the correct word among its five suggestions in
+nearly one out of four cases.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{loss.png}
+\caption{Training and validation cross-entropy loss per epoch.}
+\label{fig:loss}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{accuracy.png}
+\caption{Training and validation top-1 and top-5 accuracy per epoch.}
+\label{fig:acc}
+\end{figure}
+
+\subsection{Hyperparameter Exploration}
+Four configurations were trained for five epochs each
+(Table~\ref{tab:configs}); their validation curves are compared in
+Fig.~\ref{fig:hploss} and Fig.~\ref{fig:hpacc}. Three observations stand
+out. First, \emph{model capacity matters}: the small model (64/64) trails
+the baseline by more than a full accuracy point and 0.16 in validation
+loss throughout. Second, \emph{longer context does not help} at this
+corpus size: doubling the window from 8 to 16 words produces curves that
+are virtually indistinguishable from the baseline, indicating that most of
+the predictive signal lies in the last few words. Third, the \emph{higher
+learning rate} converges much faster --- it reaches the best validation
+accuracy of all runs (9.8\%) --- but its validation loss bottoms out at
+epoch 2 and then rises steeply, so it demands early stopping to be usable
+and would likely be unstable over longer training.
+
+\begin{table}[htbp]
+\caption{Hyperparameter configurations and final validation metrics}
+\label{tab:configs}
+\centering
+\begin{tabular}{lccccc}
+\toprule
+Config & $L$ & Embed & LSTM & LR & Val.\ acc.\ (top-1) \\
+\midrule
+baseline     & 8  & 128 & 192 & $10^{-3}$        & 8.9\% \\
+small-model  & 8  & 64  & 64  & $10^{-3}$        & 7.6\% \\
+long-context & 16 & 128 & 192 & $10^{-3}$        & 8.9\% \\
+high-lr      & 8  & 128 & 192 & $5\times10^{-3}$ & 9.8\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{hp_val_loss.png}
+\caption{Validation loss of the four hyperparameter configurations.}
+\label{fig:hploss}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{hp_val_accuracy.png}
+\caption{Validation top-1 accuracy of the four configurations.}
+\label{fig:hpacc}
+\end{figure}
+
+\subsection{Examples of Completed Sentences}
+Table~\ref{tab:sugg} lists the model's top-5 suggestions for several seed
+phrases, and the completions below show full sentences generated by
+iterative sampling at two temperatures (seed words in italics).
+
+\begin{table}[htbp]
+\caption{Top-5 next-word suggestions for seed phrases}
+\label{tab:sugg}
+\centering
+\begin{tabular}{lp{4.6cm}}
+\toprule
+Seed phrase & Top-5 suggestions (probability) \\
+\midrule
+to be or not to & be (9.7\%), the (6.5\%), my (2.4\%), make (2.2\%), this (1.8\%) \\
+the king shall & be (8.2\%), not (5.5\%), i (4.8\%), have (3.0\%), the (2.2\%) \\
+my lord i have & not (7.8\%), been (3.3\%), heard (2.9\%), a (2.8\%), done (2.7\%) \\
+love is a & man (2.5\%), king (1.6\%), word (0.9\%), little (0.8\%), thousand (0.8\%) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Sampled completions ($T=0.7$):
+\begin{itemize}
+  \item ``\emph{the king shall} make you all the man that did plead to be it i''
+  \item ``\emph{love is a} word and i warrant thee thou art twenty years with your own''
+  \item ``\emph{what say you to} pardon my lord of a sin of mother good if thou art''
+\end{itemize}
+At the higher temperature $T=1.2$ the text becomes noticeably more diverse
+but less grammatical, e.g.\ ``\emph{the king shall} it had so dread had
+stay'd both before put duty our ears.''
+
+\section{Discussion}
+
+\subsection{Sentence Coherence and Fluency}
+The generated text is locally coherent: adjacent words almost always form
+grammatical bigrams and trigrams, function words are placed correctly, and
+the register is unmistakably Shakespearean (\emph{thou art}, \emph{my
+lord}, \emph{i warrant thee}). Coherence degrades over longer spans ---
+clauses drift and referents change mid-sentence --- which is expected from
+a model that only sees an $L=8$ word window and has no notion of global
+sentence planning. Temperature has a clear, controllable effect: at
+$T=0.7$ the output stays close to high-probability phrasing and reads
+fluently, while at $T=1.2$ diversity increases at a visible cost in
+grammaticality. Interactively, the top-5 suggestion list is where the
+model shines: for well-represented contexts the suggestions are almost
+always plausible continuations, which matches the 23\% top-5 validation
+accuracy over an 8{,}000-word vocabulary.
+
+\subsection{How Predictions Improve over Time}
+At epoch 1 the model has essentially learned the unigram distribution ---
+it suggests \emph{the}, \emph{and} and \emph{to} everywhere (top-5
+validation accuracy 16\%, barely above the frequency baseline). By epochs
+3--5 it has picked up syntax: after \emph{my lord i have} it suggests past
+participles and \emph{not}, and after \emph{the king shall} it suggests
+verbs. From epoch 6 onward validation loss stops improving while training
+loss keeps falling, i.e.\ further ``improvement'' is memorization of the
+training text rather than generalization, and early stopping ends training.
+
+\subsection{Challenges Encountered}
+Three practical challenges are worth recording. (i) \emph{Data sparsity}:
+with only $\sim$204k tokens, most of the 12{,}373 word forms occur a
+handful of times, which caps achievable top-1 accuracy and made the
+vocabulary cut-off (8{,}000 words plus \texttt{<unk>}) necessary.
+(ii) \emph{Overfitting}: the gap between training and validation curves
+opens after roughly five epochs; dropout and early stopping were required
+to keep the deployed model at its best generalization point.
+(iii) \emph{Environment}: training on CPU-only Windows required a
+dedicated virtual environment (the default Python installation hit the
+Windows 260-character path limit when installing TensorFlow), and epoch
+times of $\sim$50\,s constrained how many hyperparameter configurations
+could be explored.
+
+\section{Conclusion}
+We built a complete word-completion system around a word-level LSTM trained
+on Shakespeare's plays: a reproducible training pipeline, a hyperparameter
+study, and a real-time suggestion interface. The model learns the corpus's
+characteristic phrasing well enough to offer useful suggestions --- the
+correct next word appears among the top-5 suggestions in a substantial
+fraction of cases despite an 8{,}000-word vocabulary --- while the
+hyperparameter study shows that model capacity and learning rate matter
+considerably more than context length at this corpus size. Generated
+sentences are locally fluent and stylistically Shakespearean, though
+long-range coherence remains limited, which is the expected behaviour of a
+fixed-window LSTM language model of this scale.
+
+\section{Prompts}
+The following prompts were used with an AI assistant (Claude) during the
+development of this assignment:
+\begin{itemize}
+  \item ``I want you to read and understand this assignment carefully and
+        let's implement Question 2.''
+\end{itemize}
+The assistant was used to scaffold the training script, the hyperparameter
+experiments and the Streamlit interface; all code was reviewed, run and
+verified locally.
+
+\begin{thebibliography}{00}
+\bibitem{hochreiter1997} S.~Hochreiter and J.~Schmidhuber, ``Long
+short-term memory,'' \emph{Neural Computation}, vol.~9, no.~8,
+pp.~1735--1780, 1997.
+\bibitem{kaggleShakespeare} LiamLarsen, ``Shakespeare plays,'' Kaggle
+dataset. [Online]. Available:
+\url{https://www.kaggle.com/datasets/kingburrito666/shakespeare-plays}
+\bibitem{chollet2015} F.~Chollet et al., ``Keras,'' 2015. [Online].
+Available: \url{https://keras.io}
+\bibitem{streamlit} Streamlit Inc., ``Streamlit: A faster way to build and
+share data apps.'' [Online]. Available: \url{https://streamlit.io}
+\end{thebibliography}
+
+\end{document}
